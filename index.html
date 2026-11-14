@@ -373,8 +373,9 @@ function vChapters(){
   <span><span class="pat">${esc(c.title)}</span><br><span class="ex">${l==="elem"?esc(c.w.slice(0,4).map(e=>e[0]).join(", "))+" · ":""}${c.w.length}단어 · 맞힌 단어 ${known}</span></span>
   <span class="st ${view.paper?"todo":chPassed(r)?"done":"todo"}">${view.paper?"10문제":chPassed(r)?"통과 "+r.best:(r?"최고 "+r.best:"시작")}</span></button>`}).join("");
  return topbar(L.ko+" 챕터","levels",true)+
- `<div class="grid"><button class="btn ${view.paper?"ghost":""}" data-act="chmode" data-m="study">📖 공부하기</button><button class="btn ${view.paper?"":"ghost"}" data-act="chmode" data-m="paper">📝 종이 시험 (불러주기)</button></div>
- ${view.paper?`<div class="note">챕터를 누르면 <b>10문제를 한국어로 불러 줘요.</b> 종이에 1~10번을 쓰고, 들리는 뜻의 영어 단어를 적어요. <b>다음</b>을 누르면 다음 문제, 10번이 끝나면 정답이 나와서 채점할 수 있어요.</div>`:
+ `<div class="grid"><button class="btn ${view.paper?"ghost":""}" data-act="chmode" data-m="study">📖 공부하기</button><button class="btn ${view.paper==="paper"?"":"ghost"}" data-act="chmode" data-m="paper">📝 종이 시험 (불러주기)</button><button class="btn ${view.paper==="auto"?"":"ghost"}" data-act="chmode" data-m="auto">⏱ 자동 시험</button></div>
+ ${view.paper==="auto"?`<div class="note">챕터를 누르면 10문제를 <b>${S.autoSec||15}초마다 자동으로</b> 불러 줘요. 시간 전에 <b>다음</b>을 눌러 넘길 수도 있어요. 10번이 끝나면 <b>시험 끝</b> → <b>✅ 정답 확인</b>.</div>
+ <div class="grid">${[10,15,20].map(s=>`<button class="btn ${(S.autoSec||15)===s?"":"ghost"}" data-act="autosec" data-s="${s}">${s}초</button>`).join("")}</div>`:view.paper?`<div class="note">챕터를 누르면 <b>10문제를 한국어로 불러 줘요.</b> 종이에 1~10번을 쓰고, 들리는 뜻의 영어 단어를 적어요. <b>다음</b>을 누르면 다음 문제, 10번이 끝나면 정답이 나와서 채점할 수 있어요.</div>`:
  `<button class="btn" data-act="autoday">오늘의 학습 이어서 하기</button>
  <p class="sub">순서대로 자동으로 진도가 나가요. 원하는 챕터만 골라서 공부해도 돼요. 시험 20문제 중 16개 이상이면 통과. 통과한 챕터 <b>${passed}/${C.length}</b></p>`}
  <div class="units">${rows}</div>`}
@@ -389,22 +390,32 @@ function sayKo(text){if(!("speechSynthesis"in window))return;try{const ss=speech
  if(ss.paused)ss.resume();if(ss.speaking||ss.pending){ss.cancel();setTimeout(()=>ss.speak(u),120)}else ss.speak(u)}catch(e){}}
 function paperPick(l,i){const c=chapters(l)[i];const by={};c.w.forEach(w=>{(by[w[1]]=by[w[1]]||[]).push(w)});
  const means=shuffle(Object.keys(by)).slice(0,10);return means.map(m=>{const g=by[m];const w=g[Math.floor(Math.random()*g.length)];return [w[0],w[1],g.filter(x=>x!==w).map(x=>x[0])]})}
-function startPaper(l,i,items){view={name:"paper",level:l,chapter:i,items:items||paperPick(l,i),i:0,done:false,back:"chapters"};render();paperSay()}
+function startPaper(l,i,items){const auto=view.name==="paper"?!!view.auto:view.paper==="auto";
+ view={name:"paper",level:l,chapter:i,items:items||paperPick(l,i),i:0,done:false,end:false,auto,back:"chapters"};render();paperSay();if(auto)ptStart()}
+/* ⏱ 자동 시험: 정한 초가 지나면 다음 문제, 마지막 다음은 '시험 끝' */
+let PT=null;
+function ptShow(){const s=S.autoSec||15,a=$("#ptLeft"),b=$("#ptBar");if(a)a.textContent=view.left;if(b)b.style.width=Math.round(view.left/s*100)+"%"}
+function ptStart(){clearInterval(PT);view.left=S.autoSec||15;ptShow();
+ PT=setInterval(()=>{if(view.name!=="paper"||!view.auto||view.done||view.end){clearInterval(PT);return}view.left--;if(view.left<=0)paperAdvance();else ptShow()},1000)}
+function paperAdvance(){if(view.i<view.items.length-1){view.i++;render();paperSay();ptStart()}else{clearInterval(PT);view.end=true;render();if(S.mode==="sound")sayKo("시험 끝. 연필을 내려놓으세요.")}}
 function paperSay(){const it=view.items[view.i];if(S.mode==="sound")sayKo(`${view.i+1}번. ${koText(it[1])}`)}
 function vPaper(){const v=view,C=chapters(v.level)[v.chapter],n=v.items.length;
- const head=topbar(`${v.chapter+1}장 종이 시험 · ${C.title}`,"chapters",true);
+ const head=topbar(`${v.chapter+1}장 ${v.auto?"자동 시험":"종이 시험"} · ${C.title}`,"chapters",true);
+ if(v.end&&!v.done)return head+`<div class="card wordcard"><div style="font-size:54px">✋</div><div class="krq" style="font-size:clamp(30px,9vw,44px)">시험 끝!</div><p class="sub">연필을 내려놓고, 아래 버튼을 눌러 정답을 확인하세요.</p></div>
+ <button class="btn" data-act="paperdone" style="font-size:20px">✅ 정답 확인</button><button class="btn ghost" data-act="paperagain">같은 문제 다시 시작</button>`;
  if(v.done){const rows=v.items.map((w,k)=>`<div class="w"><b>${k+1}. ${esc(w[0])}</b><span>${esc(w[1])}${w[2].length?` <span class="sub">(${esc(w[2].join(", "))}도 정답)</span>`:""}</span>${S.mode==="sound"?`<button class="iconbtn" data-act="papersayen" data-k="${k}" aria-label="${esc(w[0])} 발음">🔊</button>`:""}</div>`).join("");
   return head+`<div class="card" style="display:flex;flex-direction:column;gap:10px"><div style="font-weight:700;font-size:18px">정답 (${n}문제) — 종이를 채점해 보세요</div>
   <div class="wrongs">${rows}</div><p class="sub">철자가 하나라도 틀리면 틀린 거예요. 요일·달 이름은 첫 글자를 대문자로!</p></div>
   <button class="btn" data-act="paperagain">같은 문제 다시 불러주기</button><button class="btn ghost" data-act="papernew">새로 10문제 뽑기</button><button class="btn ghost" data-act="chapters">챕터 목록</button>`}
  const it=v.items[v.i];const pct=Math.round((v.i+1)/n*100);
  return head+`<div class="progress"><span>${v.i+1}/${n}</span><span class="track"><i style="width:${pct}%"></i></span></div>
+ ${v.auto?`<div class="progress" aria-live="off"><span>⏱ <b id="ptLeft" style="font-family:var(--en);font-size:22px">${v.left||S.autoSec||15}</b>초</span><span class="track"><i id="ptBar" style="width:100%;transition:width 1s linear"></i></span></div>`:""}
  <div class="card wordcard"><div class="qtype">${v.i+1}번 · 종이에 영어로 쓰세요</div>
  <div class="krq" style="font-size:clamp(30px,9vw,46px)">${S.paperHide?"🎧":esc(it[1])}</div>
  ${S.mode==="sound"?`<div class="speak"><button data-act="paperrepeat">🔊 다시 듣기</button></div>`:`<p class="sub">조용히 학습 중이라 소리 없이 뜻만 보여 줘요.</p>`}
  ${S.mode==="sound"?`<label class="sub" style="display:flex;gap:8px;align-items:center;justify-content:center"><input type="checkbox" id="paperhide" ${S.paperHide?"checked":""}> 뜻 화면에 숨기기 (듣기만)</label>`:""}</div>
- <div class="navrow"><button class="btn ghost" data-act="paperprev" ${v.i===0?"disabled":""}>이전</button>
- ${v.i<n-1?`<button class="btn" data-act="papernext">다음</button>`:`<button class="btn" data-act="paperdone">정답 보기</button>`}</div>`}
+ ${v.auto?`<button class="btn" data-act="papernext">${v.i<n-1?"다음 ▶ (넘기기)":"끝내기"}</button>`:`<div class="navrow"><button class="btn ghost" data-act="paperprev" ${v.i===0?"disabled":""}>이전</button>
+ ${v.i<n-1?`<button class="btn" data-act="papernext">다음</button>`:`<button class="btn" data-act="paperdone">정답 보기</button>`}</div>`}`}
 function startAuto(l){if(l==="mid")startMiddle();else if(l==="high")startHigh();else startElem()}
 
 /* ---------- flows ---------- */
@@ -522,11 +533,12 @@ function act(a,el){
   case"mode":S.mode=el.dataset.mode;save();go("levels");break;
   case"levels":go("levels");break;
   case"level":if(el.dataset.id==="phonics")go("units");else go("chapters",{level:el.dataset.id});break;
-  case"chapters":go("chapters",{level:view.level||(view.r&&view.r.level)||"elem",paper:view.name==="paper"});break;
+  case"chapters":go("chapters",{level:view.level||(view.r&&view.r.level)||"elem",paper:view.name==="paper"?(view.auto?"auto":"paper"):false});break;
   case"chap":startChapter(view.level,+el.dataset.i);break;
-  case"chmode":view.paper=el.dataset.m==="paper";render();break;
+  case"chmode":view.paper=el.dataset.m==="study"?false:el.dataset.m;render();break;
+  case"autosec":S.autoSec=+el.dataset.s;save();render();break;
   case"paperstart":startPaper(view.level,+el.dataset.i);break;
-  case"papernext":view.i++;render();paperSay();break;
+  case"papernext":if(view.auto)paperAdvance();else{view.i++;render();paperSay()}break;
   case"paperprev":if(view.i>0){view.i--;render();paperSay()}break;
   case"paperrepeat":paperSay();break;
   case"paperdone":view.done=true;render();break;
