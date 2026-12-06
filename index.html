@@ -379,7 +379,19 @@ function vChapters(){
  `<button class="btn" data-act="autoday">오늘의 학습 이어서 하기</button>
  <p class="sub">순서대로 자동으로 진도가 나가요. 원하는 챕터만 골라서 공부해도 돼요. 시험 20문제 중 16개 이상이면 통과. 통과한 챕터 <b>${passed}/${C.length}</b></p>`}
  <button class="btn ghost" data-act="rangeopen">🎯 범위 시험 (여러 챕터에서 출제)</button>
+ <button class="btn ghost" data-act="wrongopen">❌ 내 오답 단어장 (${wrongList(l).length}개)</button>
  <div class="units">${rows}</div>`}
+/* ---------- ❌ 오답 단어장: 틀렸고 그 뒤로 아직 못 맞힌 단어 (맞히면 자동으로 빠짐) ---------- */
+function isWrong(rec){if(!rec||!rec.bad)return false;return rec.lastOk===undefined?rec.bad>rec.ok:!rec.lastOk}
+function wrongList(l){const R=recordsOf(l);return bankOf(l).filter(w=>isWrong(R[w[0]])).sort((a,b)=>R[b[0]].bad-R[a[0]].bad)}
+function vWrongs(){const l=view.level,L=LEVELS.find(x=>x.id===l),W=wrongList(l),R=recordsOf(l);
+ const rows=W.map((w,k)=>`<div class="w"><b>${k+1}. ${esc(w[0])}</b><span style="flex:1;text-align:right">${esc(w[1])} <span class="sub">· ${R[w[0]].bad}번 틀림</span></span>${S.mode==="sound"?`<button class="iconbtn" data-act="wsay" data-k="${k}" aria-label="${esc(w[0])} 발음">🔊</button>`:""}</div>`).join("");
+ if(!W.length)return topbar(`${L.ko} 오답 단어장`,"chapters",true)+`<div class="note">오답 단어가 없어요! 시험에서 틀린 단어가 여기에 모이고, 다시 맞히면 자동으로 빠져요.</div><button class="btn ghost" data-act="chapters">챕터 목록</button>`;
+ return topbar(`${L.ko} 오답 단어장`,"chapters",true)+`<p class="sub">시험에서 틀린 단어가 모여요. 다시 맞히면 자동으로 빠져요. (많이 틀린 순)</p>
+ <button class="btn" data-act="wstudy">📖 오답 ${Math.min(W.length,30)}개 공부하고 시험 보기</button>
+ <div class="grid"><button class="btn ghost" data-act="wpaper" data-k="paper">📝 오답 종이 시험</button><button class="btn ghost" data-act="wpaper" data-k="auto">⏱ 오답 자동 시험</button></div>
+ <div class="card" style="display:flex;flex-direction:column;gap:8px"><div style="font-weight:700">오답 ${W.length}개</div><div class="wrongs">${rows}</div></div>`}
+function wrongItems(l,n){const W=wrongList(l);const by={};W.forEach(w=>{(by[w[1]]=by[w[1]]||[]).push(w)});return Object.keys(by).slice(0,n).map(m=>{const g=by[m];return [g[0][0],g[0][1],g.slice(1).map(x=>x[0]),g[0][2]]})}
 /* ---------- 챕터 단어 목록: 먼저 전부 보고, 시작하기를 누르면 학습 ---------- */
 function vChList(){const l=view.level,i=view.chapter,c=chapters(l)[i];
  const rows=c.w.map((w,k)=>`<div class="w"><b>${k+1}. ${esc(w[0])}</b><span style="flex:1;text-align:right">${esc(w[1])}</span>${S.mode==="sound"?`<button class="iconbtn" data-act="chsay" data-k="${k}" aria-label="${esc(w[0])} 발음">🔊</button>`:""}</div>`).join("");
@@ -431,7 +443,7 @@ function ptStart(){clearInterval(PT);view.left=S.autoSec||15;ptShow();
 function paperAdvance(){if(view.i<view.items.length-1){view.i++;render();paperSay();ptStart()}else{clearInterval(PT);view.end=true;render();if(S.mode==="sound")sayKo("시험 끝. 연필을 내려놓으세요.")}}
 function paperSay(){const it=view.items[view.i];if(S.mode==="sound")sayKo(`${view.i+1}번. ${koText(it[1])}`)}
 function vPaper(){const v=view,n=v.items.length;
- const head=topbar(v.range?`${rangeTitle(v.range)} · ${v.auto?"자동":"종이"} ${n}문제`:`${v.chapter+1}장 ${v.auto?"자동 시험":"종이 시험"} · ${chapters(v.level)[v.chapter].title}`,"chapters",true);
+ const head=topbar(v.label?`${v.label} · ${v.auto?"자동":"종이"} ${n}문제`:v.range?`${rangeTitle(v.range)} · ${v.auto?"자동":"종이"} ${n}문제`:`${v.chapter+1}장 ${v.auto?"자동 시험":"종이 시험"} · ${chapters(v.level)[v.chapter].title}`,"chapters",true);
  if(v.end&&!v.done)return head+`<div class="card wordcard"><div style="font-size:54px">✋</div><div class="krq" style="font-size:clamp(30px,9vw,44px)">시험 끝!</div><p class="sub">연필을 내려놓고, 아래 버튼을 눌러 정답을 확인하세요.</p></div>
  <button class="btn" data-act="paperdone" style="font-size:20px">✅ 정답 확인</button><button class="btn ghost" data-act="paperagain">같은 문제 다시 시작</button>`;
  if(v.done){const rows=v.items.map((w,k)=>`<div class="w"><b>${k+1}. ${esc(w[0])}</b><span>${esc(w[1])}${w[2].length?` <span class="sub">(${esc(w[2].join(", "))}도 정답)</span>`:""}</span>${S.mode==="sound"?`<button class="iconbtn" data-act="papersayen" data-k="${k}" aria-label="${esc(w[0])} 발음">🔊</button>`:""}</div>`).join("");
@@ -509,7 +521,7 @@ function grade(ok,typed,synNote){
  if(view.locked)return;const q=view.qs[view.i];view.answered=delayedGrade()?null:0;view.lastOk=ok;view.typed=typed;view.synNote=synNote||"";
  const isType=q.kind==="dict"||q.kind==="kr2en"||q.kind==="tiles";
  if(ok){view.score++;if(isType)view.typeScore++}else view.wrong.push([q.w[0],q.w[1]]);
- if(view.unit==null){const records=wordRecords();const rec=records[q.w[0]]||(records[q.w[0]]={ok:0,bad:0});if(ok)rec.ok++;else rec.bad++;save()}
+ if(view.unit==null){const records=wordRecords();const rec=records[q.w[0]]||(records[q.w[0]]={ok:0,bad:0});if(ok)rec.ok++;else rec.bad++;rec.lastOk=ok;save()}
  if(!delayedGrade()&&S.mode==="sound"&&(!ok||q.kind==="kr2en"))say(q.w[0]);afterGrade(ok)}
 function finishQuiz(){
  const u=U();const v=view;const mins=Math.max(1,Math.round((Date.now()-v.t0)/60000));
@@ -542,7 +554,7 @@ async function share(){
 
 /* ---------- render & events ---------- */
 function render(){
- const m={cover:vCover,profiles:vProfiles,mode:vMode,levels:vLevels,units:vUnits,chapters:vChapters,paper:vPaper,chlist:vChList,range:vRange,learn:vLearn,quiz:vQuiz,result:vResult,settings:vSettings};
+ const m={cover:vCover,profiles:vProfiles,mode:vMode,levels:vLevels,units:vUnits,chapters:vChapters,paper:vPaper,chlist:vChList,range:vRange,wrongs:vWrongs,learn:vLearn,quiz:vQuiz,result:vResult,settings:vSettings};
  const keep=S.cur;$("#app").innerHTML=(m[view.name]||vCover)();S.cur=keep;
  if(view.name==="settings"){const r=$("#rate");if(r)r.oninput=()=>{S.rate=+r.value;$("#rateo").textContent=S.rate.toFixed(1);save()};
   const s=$("#voice");if(s)s.onchange=()=>{S.voice=s.value;save();say("Hello")};
@@ -574,6 +586,10 @@ function act(a,el){
   case"rgn":view.rg.n=+el.dataset.n;render();break;
   case"rgk":view.rg.k=el.dataset.k;render();break;
   case"rgstart":startRange();break;
+  case"wrongopen":go("wrongs",{level:view.level});break;
+  case"wsay":say(wrongList(view.level)[+el.dataset.k][0]);break;
+  case"wstudy":{const l=view.level;const items=wrongList(l).slice(0,30).map(w=>[w[0],w[1],w[2]]);view={name:"learn",level:l,retryOnly:true,items,i:0,unit:null,back:"chapters",t0:Date.now(),nextPos:null,wrongNote:true};render();if(S.mode==="sound")say(items[0][0]);break}
+  case"wpaper":{const l=view.level;const items=shuffle(wrongItems(l,200)).slice(0,20);view={name:"paper",level:l,chapter:null,range:null,label:"오답 단어장",items,i:0,done:false,end:false,auto:el.dataset.k==="auto",back:"chapters"};render();paperSay();if(view.auto)ptStart();break}
   case"chmode":view.paper=el.dataset.m==="study"?false:el.dataset.m;render();break;
   case"autosec":S.autoSec=+el.dataset.s;save();render();break;
   case"paperstart":startPaper(view.level,+el.dataset.i);break;
@@ -582,7 +598,7 @@ function act(a,el){
   case"paperrepeat":paperSay();break;
   case"paperdone":view.done=true;render();break;
   case"paperagain":startPaper(view.level,view.chapter,view.items);break;
-  case"papernew":startPaper(view.level,view.chapter);break;
+  case"papernew":if(view.label){const items=shuffle(wrongItems(view.level,200)).slice(0,view.items.length);view.items=items;view.i=0;view.done=false;view.end=false;render();paperSay();if(view.auto)ptStart()}else startPaper(view.level,view.chapter);break;
   case"papersayen":say(view.items[+el.dataset.k][0]);break;
   case"autoday":startAuto(view.level);break;
   case"units":go("units");break;
@@ -596,7 +612,7 @@ function act(a,el){
   case"qsayslow":sayQ(0.55);break;
   case"pick":{if(view.answered!=null||view.locked)return;const q=view.qs[view.i];const k=+el.dataset.k;const ok=q.opts[k]===q.ans;view.answered=delayedGrade()?null:k;view.lastOk=ok;
    if(ok)view.score++;else view.wrong.push([q.w[0],q.w[1]]);
-   if(view.unit==null){const records=wordRecords();const rec=records[q.w[0]]||(records[q.w[0]]={ok:0,bad:0});if(ok)rec.ok++;else rec.bad++;save()}
+   if(view.unit==null){const records=wordRecords();const rec=records[q.w[0]]||(records[q.w[0]]={ok:0,bad:0});if(ok)rec.ok++;else rec.bad++;rec.lastOk=ok;save()}
    if(!delayedGrade()&&S.mode==="sound"&&!ok)say(q.w[0]);afterGrade(ok);break}
   case"tile":{const k=+el.dataset.k;if(!view.tiles.includes(k)){view.tiles.push(k);render()}break}
   case"tileback":view.tiles.pop();render();break;
