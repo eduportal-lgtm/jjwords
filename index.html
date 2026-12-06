@@ -378,7 +378,38 @@ function vChapters(){
  <div class="grid">${[10,15,20].map(s=>`<button class="btn ${(S.autoSec||15)===s?"":"ghost"}" data-act="autosec" data-s="${s}">${s}초</button>`).join("")}</div>`:view.paper?`<div class="note">챕터를 누르면 <b>10문제를 한국어로 불러 줘요.</b> 종이에 1~10번을 쓰고, 들리는 뜻의 영어 단어를 적어요. <b>다음</b>을 누르면 다음 문제, 10번이 끝나면 정답이 나와서 채점할 수 있어요.</div>`:
  `<button class="btn" data-act="autoday">오늘의 학습 이어서 하기</button>
  <p class="sub">순서대로 자동으로 진도가 나가요. 원하는 챕터만 골라서 공부해도 돼요. 시험 20문제 중 16개 이상이면 통과. 통과한 챕터 <b>${passed}/${C.length}</b></p>`}
+ <button class="btn ghost" data-act="rangeopen">🎯 범위 시험 (여러 챕터에서 출제)</button>
  <div class="units">${rows}</div>`}
+/* ---------- 챕터 단어 목록: 먼저 전부 보고, 시작하기를 누르면 학습 ---------- */
+function vChList(){const l=view.level,i=view.chapter,c=chapters(l)[i];
+ const rows=c.w.map((w,k)=>`<div class="w"><b>${k+1}. ${esc(w[0])}</b><span style="flex:1;text-align:right">${esc(w[1])}</span>${S.mode==="sound"?`<button class="iconbtn" data-act="chsay" data-k="${k}" aria-label="${esc(w[0])} 발음">🔊</button>`:""}</div>`).join("");
+ return topbar(`${i+1}장 · ${c.title}`,"chapters",true)+`<button class="btn" data-act="chstart">▶ 시작하기 (${c.w.length}단어 학습)</button>
+ <div class="card" style="display:flex;flex-direction:column;gap:8px"><div style="font-weight:700">이 챕터 단어 ${c.w.length}개</div><div class="wrongs">${rows}</div></div>
+ <button class="btn" data-act="chstart">▶ 시작하기</button>`}
+/* ---------- 🎯 범위 시험: 여러 챕터에서 원하는 만큼 출제 ---------- */
+function rangePool(l,a,b){const by={};chapters(l).slice(a,b+1).forEach(c=>c.w.forEach(w=>{(by[w[1]]=by[w[1]]||[]).push(w)}));return by}
+function rangePick(l,a,b,n){const by=rangePool(l,a,b);return shuffle(Object.keys(by)).slice(0,n).map(m=>{const g=by[m];const w=g[Math.floor(Math.random()*g.length)];return [w[0],w[1],g.filter(x=>x!==w).map(x=>x[0]),w[2]]})}
+function vRange(){const l=view.level,L=LEVELS.find(x=>x.id===l),C=chapters(l),r=view.rg;const max=Object.keys(rangePool(l,r.a,r.b)).length;const n=Math.min(r.n,max);
+ const opt=(sel)=>C.map((c,k)=>`<option value="${k}" ${k===sel?"selected":""}>${k+1}장 · ${esc(c.title)}</option>`).join("");
+ const kinds=[["screen","📱 화면 시험"],["paper","📝 종이 시험"],["auto","⏱ 자동 시험"]];
+ return topbar(`${L.ko} 범위 시험`,"chapters",true)+`<div class="card sheet">
+ <label for="rga">처음 챕터</label><select id="rga">${opt(r.a)}</select>
+ <label for="rgb">마지막 챕터</label><select id="rgb">${opt(r.b)}</select>
+ <p class="sub">${r.a+1}장 ~ ${r.b+1}장 · 출제할 수 있는 단어 ${max}개</p>
+ <label>문제 수</label><div class="grid">${[10,20,30,50,100].map(k=>`<button class="btn ${r.n===k?"":"ghost"}" data-act="rgn" data-n="${k}" ${k>max?"disabled":""}>${k}문제</button>`).join("")}</div>
+ ${r.n>max?`<p class="sub">이 범위에는 단어가 ${max}개뿐이라 ${max}문제로 낼게요.</p>`:""}
+ <label>시험 방식</label><div class="grid">${kinds.map(([k,lab])=>`<button class="btn ${r.k===k?"":"ghost"}" data-act="rgk" data-k="${k}">${lab}</button>`).join("")}</div>
+ ${r.k==="auto"?`<div class="grid">${[10,15,20].map(s=>`<button class="btn ${(S.autoSec||15)===s?"":"ghost"}" data-act="autosec" data-s="${s}">${s}초</button>`).join("")}</div>`:""}
+ <div class="note">${r.k==="screen"?"화면에서 바로 풀어요. 듣고 뜻 고르기·영어로 쓰기가 섞여 나오고, 끝나면 점수와 틀린 단어가 나와요.":r.k==="paper"?"한국어 뜻을 불러 주면 종이에 영어로 써요. 다음을 눌러 넘기고, 끝나면 정답이 나와요.":`${S.autoSec||15}초마다 자동으로 넘어가요. 끝나면 시험 끝 → 정답 확인.`}</div></div>
+ <button class="btn" data-act="rgstart">${n}문제 시작하기</button>`}
+function rangeTitle(r){return `${r.a+1}~${r.b+1}장 범위 시험`}
+function startRange(){const l=view.level,r=Object.assign({},view.rg);S.range=S.range||{};S.range[l]=r;save();
+ const items=rangePick(l,r.a,r.b,r.n);
+ if(r.k==="screen"){const pat=S.mode==="silent"?["read","kr2en","kr2en","read","kr2en"]:["listen","kr2en","read","dict","kr2en"];
+  const qs=items.map((it,k)=>{const w=[it[0],it[1],it[3]];const kind=pat[k%pat.length];return kind==="listen"||kind==="read"?{kind,w,ans:w[1],opts:meaningOpts(w)}:{kind,w,ans:w[0]}});
+  view={name:"quiz",level:l,qs,i:0,answered:null,locked:false,score:0,typeScore:0,typeTotal:qs.filter(q=>q.kind==="dict"||q.kind==="kr2en").length,wrong:[],unit:null,items:items.map(it=>[it[0],it[1],it[3]]),t0:Date.now(),nextPos:null,retryBase:null,tiles:[],chapter:null,range:r,back:"chapters",title:rangeTitle(r)};
+  render();autoQ();return}
+ view={name:"paper",level:l,chapter:null,range:r,items,i:0,done:false,end:false,auto:r.k==="auto",back:"chapters"};render();paperSay();if(view.auto)ptStart()}
 function startChapter(l,i){const c=chapters(l)[i];
  view={name:"learn",level:l,chapter:i,items:c.w.map(e=>[e[0],e[1],e[2]]),i:0,unit:null,back:"chapters",t0:Date.now(),nextPos:null};render();if(S.mode==="sound")say(view.items[0][0])}
 /* ---------- 📝 종이 시험: 한국어 뜻을 불러 주고, 끝나면 정답 ---------- */
@@ -390,8 +421,8 @@ function sayKo(text){if(!("speechSynthesis"in window))return;try{const ss=speech
  if(ss.paused)ss.resume();if(ss.speaking||ss.pending){ss.cancel();setTimeout(()=>ss.speak(u),120)}else ss.speak(u)}catch(e){}}
 function paperPick(l,i){const c=chapters(l)[i];const by={};c.w.forEach(w=>{(by[w[1]]=by[w[1]]||[]).push(w)});
  const means=shuffle(Object.keys(by)).slice(0,10);return means.map(m=>{const g=by[m];const w=g[Math.floor(Math.random()*g.length)];return [w[0],w[1],g.filter(x=>x!==w).map(x=>x[0])]})}
-function startPaper(l,i,items){const auto=view.name==="paper"?!!view.auto:view.paper==="auto";
- view={name:"paper",level:l,chapter:i,items:items||paperPick(l,i),i:0,done:false,end:false,auto,back:"chapters"};render();paperSay();if(auto)ptStart()}
+function startPaper(l,i,items){const auto=view.name==="paper"?!!view.auto:view.paper==="auto";const range=view.name==="paper"?view.range:null;
+ view={name:"paper",level:l,chapter:i,range,items:items||(range?rangePick(l,range.a,range.b,range.n):paperPick(l,i)),i:0,done:false,end:false,auto,back:"chapters"};render();paperSay();if(auto)ptStart()}
 /* ⏱ 자동 시험: 정한 초가 지나면 다음 문제, 마지막 다음은 '시험 끝' */
 let PT=null;
 function ptShow(){const s=S.autoSec||15,a=$("#ptLeft"),b=$("#ptBar");if(a)a.textContent=view.left;if(b)b.style.width=Math.round(view.left/s*100)+"%"}
@@ -399,14 +430,14 @@ function ptStart(){clearInterval(PT);view.left=S.autoSec||15;ptShow();
  PT=setInterval(()=>{if(view.name!=="paper"||!view.auto||view.done||view.end){clearInterval(PT);return}view.left--;if(view.left<=0)paperAdvance();else ptShow()},1000)}
 function paperAdvance(){if(view.i<view.items.length-1){view.i++;render();paperSay();ptStart()}else{clearInterval(PT);view.end=true;render();if(S.mode==="sound")sayKo("시험 끝. 연필을 내려놓으세요.")}}
 function paperSay(){const it=view.items[view.i];if(S.mode==="sound")sayKo(`${view.i+1}번. ${koText(it[1])}`)}
-function vPaper(){const v=view,C=chapters(v.level)[v.chapter],n=v.items.length;
- const head=topbar(`${v.chapter+1}장 ${v.auto?"자동 시험":"종이 시험"} · ${C.title}`,"chapters",true);
+function vPaper(){const v=view,n=v.items.length;
+ const head=topbar(v.range?`${rangeTitle(v.range)} · ${v.auto?"자동":"종이"} ${n}문제`:`${v.chapter+1}장 ${v.auto?"자동 시험":"종이 시험"} · ${chapters(v.level)[v.chapter].title}`,"chapters",true);
  if(v.end&&!v.done)return head+`<div class="card wordcard"><div style="font-size:54px">✋</div><div class="krq" style="font-size:clamp(30px,9vw,44px)">시험 끝!</div><p class="sub">연필을 내려놓고, 아래 버튼을 눌러 정답을 확인하세요.</p></div>
  <button class="btn" data-act="paperdone" style="font-size:20px">✅ 정답 확인</button><button class="btn ghost" data-act="paperagain">같은 문제 다시 시작</button>`;
  if(v.done){const rows=v.items.map((w,k)=>`<div class="w"><b>${k+1}. ${esc(w[0])}</b><span>${esc(w[1])}${w[2].length?` <span class="sub">(${esc(w[2].join(", "))}도 정답)</span>`:""}</span>${S.mode==="sound"?`<button class="iconbtn" data-act="papersayen" data-k="${k}" aria-label="${esc(w[0])} 발음">🔊</button>`:""}</div>`).join("");
   return head+`<div class="card" style="display:flex;flex-direction:column;gap:10px"><div style="font-weight:700;font-size:18px">정답 (${n}문제) — 종이를 채점해 보세요</div>
   <div class="wrongs">${rows}</div><p class="sub">철자가 하나라도 틀리면 틀린 거예요. 요일·달 이름은 첫 글자를 대문자로!</p></div>
-  <button class="btn" data-act="paperagain">같은 문제 다시 불러주기</button><button class="btn ghost" data-act="papernew">새로 10문제 뽑기</button><button class="btn ghost" data-act="chapters">챕터 목록</button>`}
+  <button class="btn" data-act="paperagain">같은 문제 다시 불러주기</button><button class="btn ghost" data-act="papernew">새로 ${n}문제 뽑기</button><button class="btn ghost" data-act="chapters">챕터 목록</button>`}
  const it=v.items[v.i];const pct=Math.round((v.i+1)/n*100);
  return head+`<div class="progress"><span>${v.i+1}/${n}</span><span class="track"><i style="width:${pct}%"></i></span></div>
  ${v.auto?`<div class="progress" aria-live="off"><span>⏱ <b id="ptLeft" style="font-family:var(--en);font-size:22px">${v.left||S.autoSec||15}</b>초</span><span class="track"><i id="ptBar" style="width:100%;transition:width 1s linear"></i></span></div>`:""}
@@ -498,6 +529,7 @@ function finishQuiz(){
   if(v.chapter!=null&&!v.retryBase){const C=chapters(v.level),cr=u.ch[v.level],prev=cr[v.chapter];
    cr[v.chapter]={best:Math.max(prev?prev.best:0,v.score),last:v.score,total:v.qs.length,date:today()};
    r={what:`${levelName} ${v.chapter+1}장 · ${C[v.chapter].title}`,prog:C.filter((_,i)=>chPassed(cr[i])).length+"/"+C.length,progLabel:"통과한 챕터",chapter:v.chapter}}
+  if(v.range)r.what=`${levelName} ${rangeTitle(v.range)} (${v.qs.length}문제)`;
  }
  Object.assign(r,{level:v.level||"phonics",score:v.score,total:v.qs.length,typeScore:v.typeScore,typeTotal:v.typeTotal,wrong,minutes:mins,when:stamp(),mode:S.mode==="silent"?"조용히 학습":"소리 학습"});
  if(v.retryBase){const base=v.retryBase;r={...base,what:base.what+" · 오답까지 완료",score:base.total-wrong.length,total:base.total,typeScore:wrong.length?base.typeScore:base.typeTotal,wrong,minutes:base.minutes+mins,when:stamp(),retryComplete:!wrong.length}}
@@ -510,12 +542,13 @@ async function share(){
 
 /* ---------- render & events ---------- */
 function render(){
- const m={cover:vCover,profiles:vProfiles,mode:vMode,levels:vLevels,units:vUnits,chapters:vChapters,paper:vPaper,learn:vLearn,quiz:vQuiz,result:vResult,settings:vSettings};
+ const m={cover:vCover,profiles:vProfiles,mode:vMode,levels:vLevels,units:vUnits,chapters:vChapters,paper:vPaper,chlist:vChList,range:vRange,learn:vLearn,quiz:vQuiz,result:vResult,settings:vSettings};
  const keep=S.cur;$("#app").innerHTML=(m[view.name]||vCover)();S.cur=keep;
  if(view.name==="settings"){const r=$("#rate");if(r)r.oninput=()=>{S.rate=+r.value;$("#rateo").textContent=S.rate.toFixed(1);save()};
   const s=$("#voice");if(s)s.onchange=()=>{S.voice=s.value;save();say("Hello")};
   const h=$("#hint");if(h)h.onchange=()=>{S.hint=h.checked;save()}}
  if(view.name==="profiles"){const i=$("#newname");if(i)i.onkeydown=e=>{if(e.key==="Enter")act("addp")}}
+ if(view.name==="range"){const fa=$("#rga"),fb=$("#rgb");const upd=()=>{let a=+fa.value,b=+fb.value;if(b<a)[a,b]=[b,a];view.rg.a=a;view.rg.b=b;render()};fa.onchange=upd;fb.onchange=upd}
  const ph=$("#paperhide");if(ph)ph.onchange=()=>{S.paperHide=ph.checked;save();render()};
  const t=$("#typein");if(t){t.onkeydown=e=>{if(e.key==="Enter")act("typecheck")};t.oninput=()=>{const er=$("#typeerr");if(er)er.textContent=""}}
 }
@@ -534,7 +567,13 @@ function act(a,el){
   case"levels":go("levels");break;
   case"level":if(el.dataset.id==="phonics")go("units");else go("chapters",{level:el.dataset.id});break;
   case"chapters":go("chapters",{level:view.level||(view.r&&view.r.level)||"elem",paper:view.name==="paper"?(view.auto?"auto":"paper"):false});break;
-  case"chap":startChapter(view.level,+el.dataset.i);break;
+  case"chap":go("chlist",{level:view.level,chapter:+el.dataset.i});break;
+  case"chstart":startChapter(view.level,view.chapter);break;
+  case"chsay":say(chapters(view.level)[view.chapter].w[+el.dataset.k][0]);break;
+  case"rangeopen":{const C=chapters(view.level);const prev=(S.range||{})[view.level];go("range",{level:view.level,rg:prev?Object.assign({},prev,{b:Math.min(prev.b,C.length-1)}):{a:0,b:C.length-1,n:20,k:"screen"}});break}
+  case"rgn":view.rg.n=+el.dataset.n;render();break;
+  case"rgk":view.rg.k=el.dataset.k;render();break;
+  case"rgstart":startRange();break;
   case"chmode":view.paper=el.dataset.m==="study"?false:el.dataset.m;render();break;
   case"autosec":S.autoSec=+el.dataset.s;save();render();break;
   case"paperstart":startPaper(view.level,+el.dataset.i);break;
